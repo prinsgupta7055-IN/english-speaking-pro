@@ -27,28 +27,310 @@ const interviews={HR:[['Tell me about yourself.','Give your education, skills an
 const words=[['Improve','सुधारना','I want to improve my English.'],['Confident','आत्मविश्वासी','I feel confident today.'],['Although','हालाँकि','Although it was difficult, I tried.'],['However','हालाँकि / लेकिन','However, we need more practice.'],['Therefore','इसलिए','I was prepared; therefore, I answered confidently.'],['Moreover','इसके अलावा','Moreover, I have practical experience.'],['Meanwhile','इसी बीच','Meanwhile, I checked the logs.'],['Instead','इसके बजाय','I used Linux instead.'],['Eventually','आखिरकार','Eventually, I solved the problem.'],['Actually','वास्तव में','Actually, I am still learning.'],['Available','उपलब्ध','I am available tomorrow.'],['Schedule','समय तय करना','Can we schedule a meeting?'],['Resolve','हल करना','I can resolve basic issues.'],['Troubleshoot','समस्या का कारण ढूँढना','I troubleshoot network issues.'],['Deploy','तैनात करना','We deploy applications.'],['Reliable','भरोसेमंद','The system is reliable.'],['Permission','अनुमति','I need permission to access the file.'],['Configure','सेट करना','I configure Linux servers.'],['Maintain','बनाए रखना','We maintain the server.'],['Collaborate','मिलकर काम करना','I collaborate with my team.'],['Responsibility','जिम्मेदारी','I take responsibility for my tasks.'],['Experience','अनुभव','I have practical lab experience.'],['Opportunity','अवसर','Thank you for the opportunity.'],['Challenge','चुनौती','I enjoy a technical challenge.'],['Explain','समझाना','Let me explain the issue.'],['Clarify','स्पष्ट करना','Could you clarify your question?'],['Approximately','लगभग','It takes approximately ten minutes.'],['Efficient','कुशल','Automation makes work more efficient.'],['Despite','के बावजूद','Despite the difficulty, I continued.'],['Furthermore','इसके अतिरिक्त','Furthermore, the process is documented.'],['Consequently','परिणामस्वरूप','Consequently, the service recovered.'],['In addition','इसके अलावा','In addition, I practice networking.'],['In contrast','इसके विपरीत','In contrast, this method is simpler.'],['For instance','उदाहरण के लिए','For instance, SSH provides remote access.'],['As a result','परिणामस्वरूप','As a result, the connection improved.'],['Nevertheless','फिर भी','Nevertheless, I kept practicing.'],['Unless','जब तक नहीं','I will continue unless you ask me to stop.'],['Whether','कि क्या','I will check whether it works.'],['Prioritize','प्राथमिकता देना','I prioritize urgent tasks.'],['Feedback','प्रतिक्रिया','I appreciate your feedback.']];
 const topics={Daily:['How are you today?','What did you do this morning?','What are your plans for tomorrow?','What do you enjoy doing?','Tell me about your family or hobbies.'],Workplace:['What are you working on today?','How would you ask for help at work?','How would you explain a delay?','How do you organize your tasks?'],IT:['Which IT skills are you learning?','Explain your latest technical lab.','How do you troubleshoot an issue?','What is your career goal?'],Travel:['Where would you like to travel?','How would you ask for directions?','How would you order food at a restaurant?']};
 const listen=['I practice English every day.','Could you please repeat the question?','The server is running normally.','I am preparing for my first job interview.','We need to check the network connection.','Although the task was difficult, I completed it.','I would appreciate an opportunity to learn.'];
-const initial={attempts:0,days:{},completed:[],saved:[],history:[]};let progress=store.get('progress',initial), settings={name:'',level:'Beginner',mode:'offline',model:'gemini-3.1-flash-lite',rate:0.9,dark:false,...store.get('settings',{})};let apiKey='',page='Home',chat=[],topic='Daily',turn=0,category='HR',iq=0,lessonIndex=0,listenIndex=0,voiceIndex=0,wordFilter='',busy=false,installPrompt=null,recognition=null;const labels=[['Home','⌂'],['Tutor','✦'],['Lessons','▤'],['Interview','▣'],['Grammar','✓'],['Listening','♫'],['Pronunciation','◉'],['Vocabulary','Aa'],['Progress','↗'],['Settings','⚙']];
+const initial={attempts:0,days:{},completed:[],saved:[],history:[]};let progress=store.get('progress',initial), settings={name:'',level:'Beginner',mode:'offline',model:'gemini-3.1-flash-lite',rate:0.9,dark:false,...store.get('settings',{})};let apiKey=store.get('rememberedKey',''),page='Home',chat=[],topic='Daily',turn=0,category='HR',iq=0,lessonIndex=0,listenIndex=0,voiceIndex=0,wordFilter='',busy=false,installPrompt=null,recognition=null;const labels=[['Home','⌂'],['Tutor','✦'],['Lessons','▤'],['Interview','▣'],['Grammar','✓'],['Listening','♫'],['Pronunciation','◉'],['Vocabulary','Aa'],['Progress','↗'],['Settings','⚙']];
 function save(){store.set('progress',progress)}function saveSettings(){store.set('settings',settings)}function day(){let d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}function activity(kind){progress.attempts++;progress.days[day()]=(progress.days[day()]||0)+1;progress.history.unshift({kind,date:new Date().toLocaleString()});progress.history=progress.history.slice(0,60);save()}
 function button(text,action,cls='alt'){return `<button class="${cls}" data-act="${action}">${text}</button>`}function field(id,placeholder='Type your answer in English…'){return `<textarea id="${id}" placeholder="${placeholder}" aria-label="Your English answer"></textarea><div class="row" style="margin-top:9px">${button('🎙 Speak','mic:'+id)}<span id="micstatus" class="muted" role="status"></span></div>`}function heading(t,d){return `<h1>${t}</h1><p class="muted">${d}</p>`}function select(id,values,current){return `<select id="${id}" aria-label="${id}">${values.map(x=>`<option ${x===current?'selected':''}>${esc(x)}</option>`).join('')}</select>`}function speak(s){if(!('speechSynthesis'in window)){alert('Speech playback is not supported by this browser.');return}speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(s);u.lang='en-IN';u.rate=Number(settings.rate);let v=speechSynthesis.getVoices().find(v=>v.lang==='en-IN')||speechSynthesis.getVoices().find(v=>v.lang.startsWith('en'));if(v)u.voice=v;speechSynthesis.speak(u)}function mic(id){let R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){alert('Microphone recognition is unavailable. Please type your answer or try Chrome.');return}if(recognition){try{recognition.stop()}catch{}return}let target=$(id),st=$('micstatus');try{let r=new R();recognition=r;r.lang='en-IN';r.interimResults=false;r.onstart=()=>{if(st)st.textContent='Listening… tap Speak again to stop.'};r.onresult=e=>{if(target)target.value=(target.value+' '+e.results[0][0].transcript).trim()};r.onerror=e=>{if(st)st.textContent='Mic: '+e.error+'. You can type instead.'};r.onend=()=>{recognition=null;if(st&&st.textContent.startsWith('Listening'))st.textContent='Ready.'};r.start()}catch(e){recognition=null;if(st)st.textContent=e.message}}
 function feedback(text){let t=text.trim(),out=t,notes=[];const rules=[[/\bi\b/g,'I','Always capitalize the pronoun I. (I हमेशा capital लिखें।)'],[/\bI am agree\b/gi,'I agree','Agree is a verb; do not use am before it. (Agree के पहले am नहीं लगाते।)'],[/\bI am go\b/gi,'I go','Use I go for a habit or I am going for an action in progress. (आदत के लिए I go, जारी काम के लिए I am going।)'],[/\bI has\b/gi,'I have','Use have with I. (I के साथ have लगता है।)'],[/\b(he|she) have\b/gi,'$1 has','Use has with he or she. (He/She के साथ has लगता है।)'],[/\b(he|she) go\b/gi,'$1 goes','Add -es with he/she in the simple present. (He/She के साथ go की जगह goes।)'],[/\b(he|she) do not\b/gi,'$1 does not','Use does not with he/she. (He/She के साथ does not।)'],[/\bI did not went\b/gi,'I did not go','Use the base verb after did not. (Did not के बाद verb की पहली form।)'],[/\bI didn't went\b/gi,"I didn't go",'Use the base verb after did not. (Did not के बाद verb की पहली form।)'],[/\bdiscuss about\b/gi,'discuss','Discuss usually takes a direct object. (Discuss के बाद सामान्यतः about नहीं लगता।)'],[/\bmore better\b/gi,'better','Better is already comparative. (Better के पहले more नहीं लगता।)'],[/\b informations\b/gi,' information','Information is usually uncountable. (Information का सामान्यतः plural नहीं बनता।)'],[/\bI am having (\d+) years old\b/gi,'I am $1 years old','Use be to express age. (उम्र बताने के लिए I am का प्रयोग करें।)'],[/\bmyself ([A-Z][a-z]+)\b/g,'My name is $1','Introduce yourself with My name is or I am. (परिचय के लिए My name is या I am बोलें।)']];for(let[r,repl,n]of rules){let next=out.replace(r,repl);if(next!==out){notes.push(n);out=next}}out=out.replace(/^\s*[a-z]/,x=>x.toUpperCase());if(out&&!/[.!?]$/.test(out))out+='.';return 'Suggested sentence: '+out+'\n\n'+(notes.length?notes.join('\n'):'No common error detected by the offline rules.')+'\n\nहिंदी: '+(notes.length?'ऊपर दिए गए नियम के अनुसार वाक्य सुधारें।':'यह केवल सामान्य नियमों की जाँच है; पूरा grammar analysis नहीं।')+'\nTip: Use complete sentences and read your answer aloud.'}
-async function ai(prompt){if(settings.mode!=='online'||!apiKey)throw Error('Offline mode');if(!/^[a-zA-Z0-9._-]+$/.test(settings.model))throw Error('Invalid model name');let controller=new AbortController(),timer=setTimeout(()=>controller.abort(),22000);try{let res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${settings.model}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':apiKey},body:JSON.stringify({systemInstruction:{parts:[{text:'You are a kind professional English tutor for an Indian learner. Use simple English at the selected level. Correct grammar, explain important corrections in Hindi, ask one follow-up question when appropriate. Avoid inventing personal details. Keep under 180 words. Text only.'}]},contents:[{parts:[{text:'Level: '+settings.level+'\n'+prompt}]}],generationConfig:{maxOutputTokens:800}}),signal:controller.signal});let j=await res.json();if(!res.ok)throw Error('API '+res.status+': '+(j.error?.message||'Request failed'));let answer=j.candidates?.[0]?.content?.parts?.filter(p=>!p.thought).map(p=>p.text||'').join('\n');if(!answer)throw Error('No text returned');return answer}finally{clearTimeout(timer)}}
+async function ai(prompt,json=false){if(settings.mode!=='online'||!apiKey)throw Error('Offline mode');if(!/^[a-zA-Z0-9._-]+$/.test(settings.model))throw Error('Invalid model name');let controller=new AbortController(),timer=setTimeout(()=>controller.abort(),(json?90000:22000));try{let res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${settings.model}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':apiKey},body:JSON.stringify({systemInstruction:{parts:[{text:json?'You generate accurate bilingual English practice packs. Return strictly valid JSON only.': 'You are a kind professional English tutor for an Indian learner. Use simple English at the selected level. Correct grammar, explain important corrections in Hindi, ask one follow-up question when appropriate. Avoid inventing personal details. Keep under 180 words. Text only.'}]},contents:[{parts:[{text:'Level: '+settings.level+'\n'+prompt}]}],generationConfig:json?{maxOutputTokens:12000,responseMimeType:'application/json'}:{maxOutputTokens:800}}),signal:controller.signal});let j=await res.json();if(!res.ok)throw Error('API '+res.status+': '+(j.error?.message||'Request failed'));let answer=j.candidates?.[0]?.content?.parts?.filter(p=>!p.thought).map(p=>p.text||'').join('\n');if(!answer)throw Error('No text returned');return answer}finally{clearTimeout(timer)}}
+// Daily content engine, V1.1
+const base={words:words.slice(),lessons:lessons.slice(),interviews:JSON.parse(JSON.stringify(interviews)),topics:JSON.parse(JSON.stringify(topics)),listen:listen.slice()};
+const extraWords=`
+Accept|स्वीकार करना|I accept your suggestion.
+Achieve|प्राप्त करना|I want to achieve my goal.
+Adapt|अनुकूल बनाना|We adapt to new situations.
+Advise|सलाह देना|Please advise me on this matter.
+Agree|सहमत होना|I agree with your opinion.
+Allow|अनुमति देना|Please allow me to explain.
+Answer|उत्तर देना|I can answer this question.
+Arrange|व्यवस्था करना|I will arrange a meeting.
+Attend|उपस्थित होना|I attend class every day.
+Avoid|बचना|I try to avoid mistakes.
+Believe|विश्वास करना|I believe in hard work.
+Borrow|उधार लेना|May I borrow your pen?
+Bring|लाना|Please bring your notebook.
+Build|बनाना|We build useful applications.
+Choose|चुनना|Choose the correct answer.
+Collect|इकट्ठा करना|I collect useful notes.
+Compare|तुलना करना|Let us compare both tools.
+Complete|पूरा करना|I will complete the task.
+Consider|विचार करना|Please consider my request.
+Continue|जारी रखना|I will continue learning.
+Create|बनाना|I create a new file.
+Decide|निर्णय लेना|We must decide today.
+Deliver|पहुँचाना|We deliver the report on time.
+Describe|वर्णन करना|Describe your daily routine.
+Develop|विकसित करना|I want to develop new skills.
+Discuss|चर्चा करना|We discuss our plans.
+Discover|खोज करना|I discover new ideas every day.
+Encourage|प्रोत्साहित करना|My teacher encourages me.
+Enjoy|आनंद लेना|I enjoy reading books.
+Evaluate|मूल्यांकन करना|We evaluate the results.
+Expect|उम्मीद करना|I expect a reply soon.
+Finish|समाप्त करना|I finish my work before dinner.
+Follow|पालन करना|Please follow the instructions.
+Forget|भूलना|Do not forget your keys.
+Gather|एकत्र करना|We gather information first.
+Guess|अनुमान लगाना|Can you guess the answer?
+Handle|संभालना|I can handle this task.
+Help|मदद करना|Can you help me?
+Imagine|कल्पना करना|Imagine a better future.
+Include|शामिल करना|Please include an example.
+Increase|बढ़ाना|I want to increase my speed.
+Introduce|परिचय देना|Let me introduce myself.
+Invite|आमंत्रित करना|I will invite my friend.
+Join|जुड़ना|I will join the meeting.
+Learn|सीखना|I learn something new every day.
+Leave|छोड़ना|I leave home at eight.
+Manage|प्रबंधन करना|I manage my time carefully.
+Mention|उल्लेख करना|Please mention the date.
+Notice|ध्यान देना|I notice a small error.
+Offer|प्रस्ताव देना|They offer useful training.
+Organize|व्यवस्थित करना|I organize my files.
+Participate|भाग लेना|I participate in discussions.
+Perform|कार्य करना|We perform regular checks.
+Plan|योजना बनाना|I plan my day in advance.
+Practice|अभ्यास करना|I practice speaking English.
+Prepare|तैयारी करना|I prepare for interviews.
+Prevent|रोकना|Backups help prevent data loss.
+Provide|प्रदान करना|Please provide more details.
+Receive|प्राप्त करना|I receive messages daily.
+Recommend|सिफारिश करना|I recommend regular practice.
+Reduce|कम करना|We can reduce waiting time.
+Remember|याद रखना|Remember to save the file.
+Repeat|दोहराना|Could you repeat that?
+Replace|बदलना|We need to replace the cable.
+Request|अनुरोध करना|I request your assistance.
+Respond|जवाब देना|I respond to emails quickly.
+Review|समीक्षा करना|I review my notes at night.
+Select|चुनना|Select the right option.
+Share|साझा करना|I share notes with friends.
+Solve|हल करना|I can solve simple problems.
+Suggest|सुझाव देना|I suggest a short break.
+Support|समर्थन करना|We support each other.
+Understand|समझना|I understand the question.
+Update|अद्यतन करना|I update my notes regularly.
+Verify|सत्यापित करना|Please verify the address.
+Accurate|सटीक|The information is accurate.
+Active|सक्रिय|She is an active learner.
+Affordable|किफायती|This course is affordable.
+Aware|जागरूक|I am aware of the issue.
+Basic|बुनियादी|I understand basic networking.
+Calm|शांत|Stay calm during an interview.
+Careful|सावधान|Be careful with your password.
+Clear|स्पष्ट|Your explanation is clear.
+Comfortable|सहज|I feel comfortable speaking here.
+Common|सामान्य|This is a common mistake.
+Complex|जटिल|The problem is complex.
+Consistent|निरंतर|Consistent practice helps me learn.
+Creative|रचनात्मक|She has a creative approach.
+Curious|जिज्ञासु|I am curious about technology.
+Different|अलग|We have different opinions.
+Effective|प्रभावी|This is an effective method.
+Essential|आवश्यक|Practice is essential.
+Flexible|लचीला|My schedule is flexible.
+Fluent|धाराप्रवाह|I want to become fluent in English.
+Friendly|मिलनसार|The teacher is friendly.
+Helpful|सहायक|Your advice is helpful.
+Honest|ईमानदार|Give an honest answer.
+Independent|स्वतंत्र|I am becoming an independent learner.
+Necessary|ज़रूरी|A backup is necessary.
+Patient|धैर्यवान|Be patient with yourself.
+Polite|विनम्र|Use polite language at work.
+Possible|संभव|Is it possible to finish today?
+Practical|व्यावहारिक|I prefer practical training.
+Professional|पेशेवर|Use a professional tone.
+Ready|तैयार|I am ready for the test.
+Responsible|जिम्मेदार|I am responsible for this task.
+Secure|सुरक्षित|Keep your account secure.
+Successful|सफल|The installation was successful.
+Suitable|उपयुक्त|This method is suitable for beginners.
+Useful|उपयोगी|These notes are useful.
+Urgent|अत्यावश्यक|This issue is urgent.
+Willing|इच्छुक|I am willing to learn.
+Ability|क्षमता|Practice improves my speaking ability.
+Advice|सलाह|Thank you for your advice.
+Approach|तरीका|We need a different approach.
+Attention|ध्यान|Please pay attention to the details.
+Benefit|लाभ|Regular practice has a clear benefit.
+Budget|बजट|We have a small budget.
+Career|करियर|I want to start my IT career.
+Communication|संचार|Clear communication is important.
+Confidence|आत्मविश्वास|Practice builds confidence.
+Connection|संपर्क|The network connection is stable.
+Decision|निर्णय|We made a decision yesterday.
+Deadline|समय सीमा|The deadline is Friday.
+Effort|प्रयास|Your effort makes a difference.
+Environment|वातावरण|I work in a quiet environment.
+Error|त्रुटि|I found an error in the file.
+Example|उदाहरण|Please give me an example.
+Goal|लक्ष्य|My goal is to speak clearly.
+Habit|आदत|Reading is a useful habit.
+Improvement|सुधार|I can see an improvement.
+Information|जानकारी|I need more information.
+Knowledge|ज्ञान|I want to gain practical knowledge.
+Meeting|बैठक|We have a meeting tomorrow.
+Mistake|गलती|I learned from my mistake.
+Permission|अनुमति|Ask for permission first.
+Progress|प्रगति|I track my progress daily.
+Purpose|उद्देश्य|What is the purpose of this task?
+Quality|गुणवत्ता|We focus on quality.
+Reason|कारण|What is the reason for the delay?
+Requirement|आवश्यकता|A password is a requirement.
+Result|परिणाम|I am happy with the result.
+Routine|दिनचर्या|I follow a daily routine.
+Skill|कौशल|Speaking is an important skill.
+Solution|समाधान|We found a simple solution.
+Task|कार्य|I completed the task.
+Team|दल|I work well in a team.
+Training|प्रशिक्षण|I attend training every week.
+Understanding|समझ|I have a basic understanding of Linux.
+Actually|वास्तव में|Actually, I agree with you.
+Almost|लगभग|I am almost ready.
+Already|पहले से|I have already finished.
+Always|हमेशा|I always take notes.
+Certainly|निश्चित रूप से|I can certainly try.
+Especially|विशेष रूप से|I enjoy technology, especially Linux.
+Frequently|अक्सर|I frequently review my notes.
+Gradually|धीरे-धीरे|My English is gradually improving.
+Immediately|तुरंत|Please reply immediately.
+Occasionally|कभी-कभी|I occasionally watch English films.
+Perhaps|शायद|Perhaps we can try again.
+Probably|संभवतः|I will probably join tomorrow.
+Rarely|बहुत कम|I rarely miss a class.
+Recently|हाल ही में|I recently completed a lab.
+Regularly|नियमित रूप से|I practice regularly.
+Usually|आमतौर पर|I usually study at night.
+Yet|अभी तक|I have not finished yet.
+Otherwise|अन्यथा|Save the file; otherwise, you may lose it.
+Besides|इसके अलावा|Besides English, I study networking.
+Similarly|इसी प्रकार|Similarly, this command lists files.
+Consequently|परिणामस्वरूप|We tested the fix; consequently, the issue was resolved.
+Rather|बल्कि|I would rather practice now.
+Regardless|परवाह किए बिना|I will keep learning regardless of setbacks.
+Furthermore|इसके अतिरिक्त|Furthermore, the method is reliable.
+Nonetheless|फिर भी|The task was hard; nonetheless, we finished it.
+Assume|मान लेना|Do not assume the server is working.
+Assess|आकलन करना|We assess the risk before deployment.
+Anticipate|पूर्वानुमान करना|We anticipate possible delays.
+Acknowledge|स्वीकार करना|I acknowledge the mistake.
+Contribute|योगदान देना|Everyone can contribute to the project.
+Coordinate|समन्वय करना|I coordinate tasks with my team.
+Demonstrate|प्रदर्शित करना|I can demonstrate the process.
+Distinguish|अंतर करना|Can you distinguish these two concepts?
+Emphasize|ज़ोर देना|I want to emphasize the key point.
+Establish|स्थापित करना|We establish a secure connection.
+Identify|पहचानना|First, identify the issue.
+Implement|लागू करना|We implement the new policy.
+Investigate|जाँच करना|We investigate the cause of the failure.
+Monitor|निगरानी करना|We monitor server performance.
+Negotiate|समझौते पर बातचीत करना|We negotiate the deadline.
+Optimize|बेहतर बनाना|We optimize the process.
+Predict|भविष्यवाणी करना|It is difficult to predict the outcome.
+Recognize|पहचानना|I recognize this pattern.
+Reflect|विचार करना|I reflect on my progress.
+Summarize|सारांश देना|Please summarize the discussion.
+Validate|मान्य करना|We validate the configuration.
+Accumulate|इकट्ठा करना|We accumulate experience over time.
+Acquire|अर्जित करना|I want to acquire new skills.
+Allocate|आवंटित करना|We allocate resources to the task.
+Analyze|विश्लेषण करना|I analyze the log files.
+Automate|स्वचालित करना|We automate repetitive tasks.
+Communicate|बातचीत करना|I communicate clearly with colleagues.
+Conclude|निष्कर्ष निकालना|We conclude the meeting at noon.
+Consolidate|एकीकृत करना|We consolidate our notes into one document.
+Ensure|सुनिश्चित करना|Ensure that the file is saved.
+Estimate|अनुमान लगाना|We estimate the time required.
+Execute|कार्यान्वित करना|I execute the command carefully.
+Facilitate|सुगम बनाना|Clear instructions facilitate learning.
+Interpret|अर्थ समझना|I interpret the error message.
+Justify|औचित्य बताना|Can you justify your decision?
+Measure|मापना|We measure response time.
+Modify|संशोधित करना|I modify the configuration.
+Obtain|प्राप्त करना|We obtain approval before making changes.
+Preserve|सुरक्षित रखना|We preserve a copy of the file.
+Propose|प्रस्ताव रखना|I propose a simpler method.
+Reconcile|सामंजस्य बैठाना|We reconcile the two reports.
+Retain|बनाए रखना|I retain useful information by revising.
+Specify|निर्दिष्ट करना|Please specify the exact requirement.
+Transfer|स्थानांतरित करना|I transfer files securely.
+Transparent|पारदर्शी|The process is transparent.
+Versatile|बहुमुखी|Linux is a versatile platform.
+Resilient|लचीला और टिकाऊ|We aim to build a resilient system.
+Feasible|व्यवहार्य|The proposed solution is feasible.
+Relevant|प्रासंगिक|Please provide relevant details.
+Comprehensive|व्यापक|The report is comprehensive.
+Concise|संक्षिप्त|Keep your answer concise.
+Substantial|महत्वपूर्ण|I made substantial progress.
+Consistent|सुसंगत|Keep the format consistent.
+Precise|सटीक|Give a precise instruction.
+Ambiguous|अस्पष्ट|The instruction is ambiguous.
+Appropriate|उचित|Choose an appropriate response.
+Constructive|रचनात्मक|Constructive feedback helps me improve.
+Crucial|अत्यंत महत्वपूर्ण|Testing is a crucial step.
+Logical|तार्किक|Your explanation is logical.
+Objective|निष्पक्ष|Try to remain objective.
+Proactive|पहले से सक्रिय|Be proactive about learning.
+Systematic|व्यवस्थित|Use a systematic approach.
+Accountability|जवाबदेही|Accountability matters in a team.
+Accuracy|सटीकता|Accuracy is important in reports.
+Consistency|निरंतरता|Consistency helps build a habit.
+Efficiency|दक्षता|Automation can improve efficiency.
+Constraint|बाधा|Time is our main constraint.
+Dependency|निर्भरता|This package has a dependency.
+Outcome|परिणाम|We discuss the expected outcome.
+Perspective|दृष्टिकोण|I understand your perspective.
+Priority|प्राथमिकता|Safety is our first priority.
+Procedure|प्रक्रिया|Follow the standard procedure.
+Reliability|विश्वसनीयता|We test the reliability of the service.
+Strategy|रणनीति|We need a clear strategy.
+Trade-off|फायदे और नुकसान का संतुलन|Every design has a trade-off.
+Transition|बदलाव|The transition went smoothly.
+Uncertainty|अनिश्चितता|We must explain the uncertainty.
+Insight|गहरी समझ|The discussion gave me useful insight.
+Initiative|पहल|I take initiative when I see a problem.
+` .trim().split('\n').map(s=>s.split('|'));
+const bank=[...new Map([...base.words,...extraWords].map(w=>[w[0].toLowerCase(),w])).values()];
+const dayNumber=k=>Math.floor(Date.parse(k+'T00:00:00Z')/86400000);
+const originDay=store.get('dailyStart',day());store.set('dailyStart',originDay);
+const contexts=[['morning routine','सुबह की दिनचर्या','before breakfast'],['learning a skill','नई स्किल सीखना','during a class'],['planning a trip','यात्रा की योजना','before a journey'],['asking for help','मदद माँगना','at a help desk'],['workplace communication','कार्यस्थल पर बातचीत','during a team meeting'],['shopping','खरीदारी','at a shop'],['time management','समय प्रबंधन','on a busy day'],['technical training','तकनीकी प्रशिक्षण','during a lab'],['job preparation','नौकरी की तैयारी','before an interview'],['solving a problem','समस्या सुलझाना','when something goes wrong'],['giving feedback','प्रतिक्रिया देना','after a discussion'],['future goals','भविष्य के लक्ष्य','while planning next month']];
+const grammarDrills=[['I am agree with you.','I agree with you.','Agree is a verb; do not add am.'],['She go to class every day.','She goes to class every day.','Add -s or -es with he/she in simple present.'],['I did not went there.','I did not go there.','Use the base verb after did not.'],['He have a laptop.','He has a laptop.','Use has with he/she.'],['We discussed about the issue.','We discussed the issue.','Discuss takes a direct object.'],['This is more better.','This is better.','Better is already comparative.'],['I am go to work now.','I am going to work now.','Use am + verb-ing for an ongoing action.'],['She do not like tea.','She does not like tea.','Use does not with she.'],['I have an informations.','I have some information.','Information is uncountable.'],['I am having 20 years old.','I am 20 years old.','Use be to say your age.']];
+function offlinePack(k,level){let d=dayNumber(k)-dayNumber(originDay),n=Math.abs(d),start=((d*50)%bank.length+bank.length)%bank.length,c=contexts[n%contexts.length],w=Array.from({length:50},(_,i)=>bank[(start+i)%bank.length]),ls=[];for(let i=0;i<3;i++){let b=base.lessons[(n+i*2+(level==='Advanced'?12:level==='Intermediate'?6:0))%6+(level==='Advanced'?12:level==='Intermediate'?6:0)],v=w[i];ls.push([level,b[1]+' — '+c[0],c[1],b[3],b[4]+' Use the word '+v[0]+'.',b[5]+' Relate your answer to '+c[0]+' if possible.',b[6]+' Extra example: '+v[2]])}let iv={};for(let [cat,arr] of Object.entries(base.interviews)){iv[cat]=Array.from({length:2},(_,i)=>{let q=arr[(n+i)%arr.length];return [q[0]+' '+(n%2?'Give one practical example.':'Explain in your own words.'),q[1],q[2]]})}return {words:w,lessons:ls,interviews:iv,topics:{Daily:['Tell me about '+c[0]+'.','What did you learn today? Use the word '+w[3][0]+'.'],Workplace:['How would you communicate '+c[2]+'?','What would you do if a colleague needed help?'],IT:['Explain a recent lab using the word '+w[4][0]+'.','What would you document after a task?'],Travel:['What would you say '+c[2]+'?','How would you ask a stranger for help?']},listen:w.slice(5,13).map(x=>x[2]),grammar:[grammarDrills[n%grammarDrills.length],grammarDrills[(n+3)%grammarDrills.length]],source:'Offline rotation'};}
+let pack=null,packKey='',packRequest='',packMessage='',pendingPack=null,starMode='daily';
+const keyFor=()=>day()+'|'+settings.level;
+function wordId(w){return w[0].toLowerCase().trim()}
+function lessonId(i){return i<base.lessons.length?i:packKey+'|'+pack.source+'|'+(i-base.lessons.length)}
+function applyPack(p,k){pack=p;packKey=k;pendingPack=null;words.splice(0,words.length,...p.words);lessons.splice(0,lessons.length,...base.lessons,...p.lessons);for(let cat of Object.keys(base.interviews))interviews[cat]=[...base.interviews[cat],...p.interviews[cat]];for(let t of Object.keys(base.topics))topics[t]=[...p.topics[t],...base.topics[t]];listen.splice(0,listen.length,...base.listen,...p.listen);lessonIndex=base.lessons.length;iq=base.interviews[category].length;listenIndex=voiceIndex=base.listen.length;if(!chat.some(m=>m.role==='user')){chat=[];turn=0}rememberPack(k,p)}
+function cached(k){return store.get('dailyPack.'+k,null)}
+function syncDay(){let k=keyFor();if(pendingPack?.key===k){applyPack(pendingPack.pack,k);packMessage='AI daily pack ready · '+day()}else if(packKey!==k){applyPack(cached(k)||offlinePack(day(),settings.level),k);packMessage=''}}
+function cleanText(x){return typeof x==='string'&&x.trim().length>0&&x.length<=1500}
+function rows(x,count,width){return Array.isArray(x)&&x.length===count&&x.every(r=>Array.isArray(r)&&r.length===width&&r.every(cleanText))}
+function verifyPack(p,avoid,level=settings.level){if(!p||!rows(p.words,50,3)||!rows(p.lessons,3,7)||!Array.isArray(p.listen)||p.listen.length!==8||!p.listen.every(cleanText)||!rows(p.grammar,2,3))throw Error('Incomplete daily pack');let ids=p.words.map(wordId);if(new Set(ids).size!==50||ids.some(x=>avoid.includes(x)))throw Error('Repeated vocabulary in generated pack');for(let c of Object.keys(base.interviews))if(!rows(p.interviews?.[c],2,3))throw Error('Incomplete interview pack');for(let t of Object.keys(base.topics))if(!Array.isArray(p.topics?.[t])||p.topics[t].length!==2||!p.topics[t].every(cleanText))throw Error('Incomplete conversation pack');if(p.lessons.some(r=>r[0]!==level))throw Error('Incorrect level');p.source='AI generated';return p}
+function recentWords(k){return store.get('dailyHistory',[]).filter(x=>x.key!==k).flatMap(x=>x.words).slice(0,750)}
+function rememberPack(k,p){let h=store.get('dailyHistory',[]).filter(x=>x.key!==k);h.unshift({key:k,words:p.words.map(wordId)});store.set('dailyHistory',h.slice(0,15));}
+function updateDailyBanner(){let e=$('daily-status');if(e)e.textContent=packMessage||('Daily pack · '+packKey.split('|')[0]+' · '+pack.source);let b=$('daily-retry');if(b)b.disabled=!!packRequest;}
+async function refreshDaily(force=false){syncDay();let k=keyFor();if(settings.mode!=='online'||!apiKey){packMessage='Offline daily rotation · '+day();updateDailyBanner();return}if(cached(k)){packMessage='AI daily pack ready · '+day();updateDailyBanner();return}if(packRequest||(!force&&store.get('dailyAttempt.'+k,false)))return;packRequest=k;store.set('dailyAttempt.'+k,true);packMessage='Creating today’s AI practice pack… Offline practice is ready.';updateDailyBanner();let avoid=recentWords(k);try{let prompt=`Create fresh English learning content for ${settings.level}, date ${day()}, for an Indian learner preparing for IT jobs. Return ONLY a JSON object with keys words, lessons, interviews, topics, listen, grammar. words: exactly 50 arrays [English word or common phrase,Hindi meaning,natural English example], 50 distinct headwords, avoid these recent words: ${JSON.stringify(avoid)}. lessons: exactly 3 arrays [level, English title,Hindi title,example sentence,English rule with Hindi support,practice question,model answer]. First field exactly ${settings.level}. interviews: object of HR,Linux,Networking,AWS,DevOps, each exactly 2 arrays [question,checklist,accurate model answer]. topics: object Daily,Workplace,IT,Travel, each exactly 2 English questions. listen: exactly 8 English sentences. grammar: exactly 2 arrays [incorrect sentence,correct sentence,Hindi explanation]. No markdown. Do not put HTML in any text.`;let p=verifyPack(JSON.parse(await ai(prompt,true)),avoid,k.split('|')[1]);store.set('dailyPack.'+k,p);rememberPack(k,p);if(keyFor()===k){pendingPack={key:k,pack:p};packMessage='New AI pack ready · open any section to load it';if(page==='Home'&&!busy){syncDay();packMessage='AI daily pack ready · '+day();render()}else updateDailyBanner()}}catch(e){packMessage='AI daily pack unavailable. Offline rotation active. Retry when ready.';updateDailyBanner()}finally{packRequest='';updateDailyBanner()}}
+function dailyBanner(){return `<div class="panel" style="padding:12px 16px;margin:0 0 14px"><div class="row"><div style="flex:1"><b>Daily learning · ${esc(day())}</b><div id="daily-status" class="muted">${esc(packMessage||pack.source)}</div></div><button class="ghost" id="daily-retry" data-act="dailyretry" ${packRequest?'disabled':''}>Refresh daily content</button></div></div>`}
+// Preserve original saved vocabulary by its stable word identity.
+progress.saved=progress.saved.map(x=>typeof x==='number'&&base.words[x]?wordId(base.words[x]):x);save();
+
 function nav(){ $('nav').innerHTML=labels.map(([n,i])=>`<button class="${page===n?'active':''}" data-act="go:${n}">${i} &nbsp; ${n}</button>`).join('')}
-function render(){nav();document.body.classList.toggle('dark',settings.dark);let h='';if(page==='Home'){h=heading('Your English journey'+(settings.name?', '+esc(settings.name):''),'Practice a little every day. छोटे कदम, बड़ी प्रगति।')+`<div class="hero"><span class="pill">${settings.mode==='online'&&apiKey?'Online AI enabled':'Offline coach ready'}</span><h2 style="font-size:25px;margin-top:13px">Speak English with confidence.</h2><p>Daily conversation, Hindi support and practical IT interview preparation.</p>${button('Start speaking practice','go:Tutor','')}</div><div class="grid">${[['Practice attempts',progress.attempts],['Lessons completed',progress.completed.length+'/'+lessons.length],['Active days',Object.keys(progress.days).length],['Saved words',progress.saved.length]].map(([a,b])=>`<div class="panel"><small>${a}</small><div class="stat">${b}</div></div>`).join('')}</div><h2>Explore your learning tools</h2><div class="grid">${labels.slice(1,9).map(([n,i])=>`<button class="panel tile" style="color:var(--ink)" data-act="go:${n}"><span class="emoji">${i}</span>${n}</button>`).join('')}</div>`}
-if(page==='Tutor'){if(!chat.length)chat=[{role:'coach',text:topics[topic][0]}];h=heading('English Tutor','One question at a time. बोलें या लिखें।')+`<div class="panel"><div class="row">${select('topic',Object.keys(topics),topic)}<span class="pill">${settings.level}</span><span class="pill">${settings.mode==='online'&&apiKey?'AI + offline fallback':'Offline guided practice'}</span>${button('New chat','newchat','ghost')}</div><div class="chat" id="chat">${chat.map((m,i)=>`<div class="bubble ${m.role==='user'?'user':''}"><small>${m.role==='user'?'You':'Coach'}</small>${esc(m.text)}${m.role==='coach'?button('▶ Listen to question','chatvoice:'+i):''}</div>`).join('')}</div>${field('answer')}${button(busy?'Working…':'Send answer','send','')}</div>`}
-if(page==='Lessons'){let l=lessons[lessonIndex];h=heading('Daily Lessons','18 guided lessons · Beginner to Advanced')+`<div class="panel"><label>Choose lesson</label><select id="lesson">${lessons.map((v,i)=>`<option value="${i}" ${i===lessonIndex?'selected':''}>${i+1}. ${esc(v[1])} · ${v[0]} ${progress.completed.includes(i)?'✓':''}</option>`).join('')}</select><p class="pill" style="margin-top:15px">${l[0]}</p><h2>${l[1]} · ${l[2]}</h2><p><b>Example:</b> ${l[3]}</p><p><b>Rule:</b> ${l[4]}</p>${button('▶ Listen','lessonvoice')}<hr style="border:0;border-top:1px solid var(--line);margin:18px 0"><h3>${l[5]}</h3>${field('lessonanswer')}${button('Check answer','lessoncheck','')} ${button('Show sample','lessonsample')}<div class="result" id="result" role="status"></div><div class="row" style="margin-top:15px">${button(progress.completed.includes(lessonIndex)?'Completed ✓':'Mark complete','complete')}${button('Next lesson','nextlesson','ghost')}</div></div>`}
-if(page==='Interview'){let q=interviews[category][iq];h=heading('IT Job Interview','HR · Linux · Networking · AWS · DevOps')+`<div class="panel"><div class="row">${select('category',Object.keys(interviews),category)}<span class="pill">Question ${iq+1} / ${interviews[category].length}</span></div><h2 style="margin-top:18px">${q[0]}</h2>${button('▶ Hear question','interviewvoice')}${field('interviewanswer','Answer as you would in a real interview…')}<div class="row">${button('Review answer','interviewcheck','')}${button('Model answer','interviewsample')}${button('Next question','nextinterview','ghost')}</div><div class="result" id="result" role="status"></div></div>`}
-if(page==='Grammar')h=heading('Grammar Coach','Correct common mistakes and learn why. हिंदी सहायता।')+`<div class="panel">${field('grammar','Example: I am agree with you.')} ${button('Check grammar','grammarcheck','')}<div class="result" id="result" role="status"></div><p class="foot">Offline checks are limited rule-based suggestions, not a complete grammar engine.</p></div>`;
+function render(){if(!pack)syncDay();nav();document.body.classList.toggle('dark',settings.dark);let h='';if(page==='Home'){h=heading('Your English journey'+(settings.name?', '+esc(settings.name):''),'Practice a little every day. छोटे कदम, बड़ी प्रगति।')+`<div class="hero"><span class="pill">${settings.mode==='online'&&apiKey?'Online AI enabled':'Offline coach ready'}</span><h2 style="font-size:25px;margin-top:13px">Speak English with confidence.</h2><p>Daily conversation, Hindi support and practical IT interview preparation.</p>${button('Start speaking practice','go:Tutor','')}</div><div class="grid">${[['Practice attempts',progress.attempts],['Lessons completed',progress.completed.length],['Active days',Object.keys(progress.days).length],['Saved words',progress.saved.length]].map(([a,b])=>`<div class="panel"><small>${a}</small><div class="stat">${b}</div></div>`).join('')}</div><h2>Explore your learning tools</h2><div class="grid">${labels.slice(1,9).map(([n,i])=>`<button class="panel tile" style="color:var(--ink)" data-act="go:${n}"><span class="emoji">${i}</span>${n}</button>`).join('')}</div>`}
+if(page==='Tutor'){if(!chat.length)chat=[{role:'coach',text:topics[topic][0]}];h=heading('English Tutor','One question at a time. बोलें या लिखें।')+`<div class="panel"><div class="row">${select('topic',Object.keys(topics),topic)}<span class="pill">${settings.level}</span><span class="pill">${settings.mode==='online'&&apiKey?'AI + offline fallback':'Offline guided practice'}</span>${button('New chat','newchat','ghost')}</div><div class="chat" id="chat">${chat.map((m,i)=>`<div class="bubble ${m.role==='user'?'user':''}"><small>${m.role==='user'?'You':'Coach'}</small>${esc(m.text.replace(/\*\*/g,''))}${m.role==='coach'?button('▶ Listen to question','chatvoice:'+i):''}</div>`).join('')}</div>${field('answer')}${button(busy?'Working…':'Send answer','send','')}</div>`}
+if(page==='Lessons'){let l=lessons[lessonIndex];h=heading('Daily Lessons','3 daily lessons + 18 core lessons · Beginner to Advanced')+`<div class="panel"><label>Choose lesson</label><select id="lesson">${lessons.map((v,i)=>`<option value="${i}" ${i===lessonIndex?'selected':''}>${i+1}. ${esc(v[1])} · ${esc(v[0])} ${progress.completed.includes(lessonId(i))?'✓':''}</option>`).join('')}</select><p class="pill" style="margin-top:15px">${esc(l[0])}</p><h2>${esc(l[1])} · ${esc(l[2])}</h2><p><b>Example:</b> ${esc(l[3])}</p><p><b>Rule:</b> ${esc(l[4])}</p>${button('▶ Listen','lessonvoice')}<hr style="border:0;border-top:1px solid var(--line);margin:18px 0"><h3>${esc(l[5])}</h3>${field('lessonanswer')}${button('Check answer','lessoncheck','')} ${button('Show sample','lessonsample')}<div class="result" id="result" role="status"></div><div class="row" style="margin-top:15px">${button(progress.completed.includes(lessonId(lessonIndex))?'Completed ✓':'Mark complete','complete')}${button('Next lesson','nextlesson','ghost')}</div></div>`}
+if(page==='Interview'){let q=interviews[category][iq];h=heading('IT Job Interview','HR · Linux · Networking · AWS · DevOps')+`<div class="panel"><div class="row">${select('category',Object.keys(interviews),category)}<span class="pill">Question ${iq+1} / ${interviews[category].length}</span></div><h2 style="margin-top:18px">${esc(q[0])}</h2>${button('▶ Hear question','interviewvoice')}${field('interviewanswer','Answer as you would in a real interview…')}<div class="row">${button('Review answer','interviewcheck','')}${button('Model answer','interviewsample')}${button('Next question','nextinterview','ghost')}</div><div class="result" id="result" role="status"></div></div>`}
+if(page==='Grammar')h=heading('Grammar Coach','Correct common mistakes and learn why. हिंदी सहायता।')+`<div class="panel"><h3>Today's grammar challenges</h3>${pack.grammar.map((g,i)=>`<p>${esc(g[0])} ${button('Practice','grammardrill:'+i)} ${button('Show correction','grammarshow:'+i,'ghost')}</p>`).join('')}${field('grammar','Correct the daily sentence or write your own…')} ${button('Check grammar','grammarcheck','')}<div class="result" id="result" role="status"></div><p class="foot">Offline checks are limited rule-based suggestions, not a complete grammar engine.</p></div>`;
 if(page==='Listening')h=heading('Listening Practice','Listen without reading, then type what you heard.')+`<div class="panel"><span class="pill">Exercise ${listenIndex+1} / ${listen.length}</span><h2 style="margin-top:15px">Listen and type</h2>${button('▶ Play sentence','listenplay','')} ${button('Reveal sentence','listenreveal')} ${field('listenanswer','Type the sentence you heard…')} ${button('Check','listencheck','')} ${button('Next','nextlisten','ghost')}<div id="result" class="result" role="status"></div></div>`;
-if(page==='Pronunciation')h=heading('Pronunciation Practice','Listen, repeat, and compare the recognized words.')+`<div class="panel"><span class="pill">Sentence ${voiceIndex+1} / ${listen.length}</span><h2 style="margin-top:14px">${listen[voiceIndex]}</h2>${button('▶ Hear pronunciation','pronplay','')}${field('pronanswer','Speak the sentence or type the recognized words…')}${button('Compare words','proncheck','')} ${button('Next sentence','nextpron','ghost')}<div id="result" class="result" role="status"></div><p class="foot">Word match is not a phonetic, accent or fluency score. Microphone recognition may require internet.</p></div>`;
-if(page==='Vocabulary')h=heading('Vocabulary Builder','40 useful words and connectors · English + Hindi')+`<div class="panel"><input id="wordsearch" placeholder="Search English or Hindi…" value="${esc(wordFilter)}" aria-label="Search vocabulary"><div id="wordlist"></div></div>`;
+if(page==='Pronunciation')h=heading('Pronunciation Practice','Listen, repeat, and compare the recognized words.')+`<div class="panel"><span class="pill">Sentence ${voiceIndex+1} / ${listen.length}</span><h2 style="margin-top:14px">${esc(listen[voiceIndex])}</h2>${button('▶ Hear pronunciation','pronplay','')}${field('pronanswer','Speak the sentence or type the recognized words…')}${button('Compare words','proncheck','')} ${button('Next sentence','nextpron','ghost')}<div id="result" class="result" role="status"></div><p class="foot">Word match is not a phonetic, accent or fluency score. Microphone recognition may require internet.</p></div>`;
+if(page==='Vocabulary')h=heading('Vocabulary Builder','50 daily words · English + Hindi · Listen and save')+`<div class="panel"><input id="wordsearch" placeholder="Search English or Hindi…" value="${esc(wordFilter)}" aria-label="Search vocabulary"><div class="row" style="margin:12px 0">${button('Today’s 50 words','wordsdaily',starMode==='daily'?'':'ghost')} ${button('Saved words','wordssaved',starMode==='saved'?'':'ghost')} ${button('Original 40 words','wordsbase',starMode==='base'?'':'ghost')}</div><div id="wordlist"></div></div>`;
 if(page==='Progress'){h=heading('Your Progress','Your activity is saved in this browser, not in the cloud.')+`<div class="grid">${[['Attempts',progress.attempts],['Completed',progress.completed.length],['Active days',Object.keys(progress.days).length],['Saved words',progress.saved.length]].map(([a,b])=>`<div class="panel"><small>${a}</small><div class="stat">${b}</div></div>`).join('')}</div><div class="panel"><h2>Last 7 days</h2>${Array.from({length:7},(_,i)=>{let d=new Date();d.setDate(d.getDate()-6+i);let key=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`,n=progress.days[key]||0;return `<small>${d.toLocaleDateString()} · ${n} attempts</small><div class="bar"><span style="width:${Math.min(100,n*10)}%"></span></div>`}).join('')}</div><div class="panel"><h2>Recent activity</h2>${progress.history.slice(0,12).map(x=>`<p>${esc(x.kind)} <small>· ${esc(x.date)}</small></p>`).join('')||'<p class="muted">No practice yet.</p>'}${button('Export progress','export')} ${button('Reset progress','reset','ghost')}</div>`}
-if(page==='Settings')h=heading('Settings','Personalize your learning experience.')+`<div class="panel"><h2>Learning preferences</h2><label for="name">Display name (optional)</label><input id="name" value="${esc(settings.name)}"><label>Level</label>${select('level',['Beginner','Intermediate','Advanced'],settings.level)}<label for="rate">Voice speed (0.6–1.2)</label><input id="rate" type="number" min="0.6" max="1.2" step="0.1" value="${settings.rate}"><label>Teacher mode</label><select id="mode"><option value="offline" ${settings.mode==='offline'?'selected':''}>Offline (free, no API)</option><option value="online" ${settings.mode==='online'?'selected':''}>Hybrid (optional Gemini AI)</option></select><label for="apikey">Gemini API key (session only)</label><input id="apikey" type="password" autocomplete="off" placeholder="Paste your own free-tier key" ${apiKey?'value="'+esc(apiKey)+'"':''}><label for="model">Gemini model ID</label><input id="model" value="${esc(settings.model)}"><div class="notice">Optional: create a free-tier key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>. Keep billing disabled for a ₹0 budget. Your typed answers and API key are sent directly to Google when AI is enabled. Free-tier content may be used to improve Google services. This personal prototype keeps the key only in page memory, not on disk; never share a key or use this as a public production API client. After reopening, enter it again.</div><div class="row">${button('Save settings','savesettings','')}${button('Test AI connection','testai')}${button('Clear API key','clearkey','ghost')}</div><div id="result" class="result" role="status"></div><p class="foot">Voice features depend on browser/OS support. Offline text learning works without any AI service. Progress is stored separately per device and browser.</p></div><div class="panel"><h2>Install app</h2><p>On Chrome/Edge desktop, use Install app in the browser menu when served over localhost or HTTPS. On Android Chrome, open the hosted HTTPS app and use Add to Home screen / Install app.</p>${button('Install if available','install')}</div>`;
-$('main').innerHTML=h+'<p class="foot">English Speaking Pro · Personal learning edition · No account required</p>';if(page==='Vocabulary')renderWords();if(page==='Tutor')$('chat').scrollTop=$('chat').scrollHeight}
-function renderWords(){let w=$('wordlist');if(!w)return;w.innerHTML=words.map((v,i)=>({v,i})).filter(({v})=>v.join(' ').toLowerCase().includes(wordFilter.toLowerCase())).map(({v,i})=>`<div class="vocab"><div><b>${v[0]}</b> · ${v[1]}<br><small>${v[2]}</small></div><div class="row">${button('▶','wordvoice:'+i)}${button(progress.saved.includes(i)?'★':'☆','wordstar:'+i,'ghost')}</div></div>`).join('')||'<p>No matching words.</p>'}
+if(page==='Settings')h=heading('Settings','Personalize your learning experience.')+`<div class="panel"><h2>Learning preferences</h2><label for="name">Display name (optional)</label><input id="name" value="${esc(settings.name)}"><label>Level</label>${select('level',['Beginner','Intermediate','Advanced'],settings.level)}<label for="rate">Voice speed (0.6–1.2)</label><input id="rate" type="number" min="0.6" max="1.2" step="0.1" value="${settings.rate}"><label>Teacher mode</label><select id="mode"><option value="offline" ${settings.mode==='offline'?'selected':''}>Offline (free, no API)</option><option value="online" ${settings.mode==='online'?'selected':''}>Hybrid (optional Gemini AI)</option></select><label for="apikey">Gemini API key</label><input id="apikey" type="password" autocomplete="off" placeholder="Paste your own free-tier key" ${apiKey?'value="'+esc(apiKey)+'"':''}><label style="display:flex;align-items:center;gap:9px"><input id="rememberkey" type="checkbox" style="width:auto" ${store.get('rememberedKey','')?'checked':''}> Remember API key on this device</label><label for="model">Gemini model ID</label><input id="model" value="${esc(settings.model)}"><div class="notice">Optional: create a free-tier key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>. Keep billing disabled for a ₹0 budget. Your typed answers and API key are sent directly to Google when AI is enabled. Free-tier content may be used to improve Google services. Remembering the key stores it in this browser’s local storage, not an encrypted vault. Only enable this on your own trusted device. Never upload the key to GitHub. Clearing site data removes it. Do not use this as a public production API client.</div><div class="row">${button('Save settings','savesettings','')}${button('Test AI connection','testai')}${button('Clear API key','clearkey','ghost')}</div><div id="result" class="result" role="status"></div><p class="foot">Voice features depend on browser/OS support. Offline text learning works without any AI service. Progress is stored separately per device and browser.</p></div><div class="panel"><h2>Install app</h2><p>On Chrome/Edge desktop, use Install app in the browser menu when served over localhost or HTTPS. On Android Chrome, open the hosted HTTPS app and use Add to Home screen / Install app.</p>${button('Install if available','install')}</div>`;
+$('main').innerHTML=(page==='Settings'||page==='Progress'?'':dailyBanner())+h+'<p class="foot">English Speaking Pro · Personal learning edition V1.1 · No account required</p>';if(page==='Vocabulary')renderWords();if(page==='Tutor')$('chat').scrollTop=$('chat').scrollHeight}
+function visibleWords(){let saved=store.get('savedWordData',{});return starMode==='saved'?progress.saved.map(id=>saved[id]||[...base.words,...bank,...words].find(w=>wordId(w)===id)).filter(Boolean):starMode==='base'?base.words:words}
+function renderWords(){let w=$('wordlist');if(!w)return;w.innerHTML=visibleWords().map((v,i)=>({v,i})).filter(({v})=>v.join(' ').toLowerCase().includes(wordFilter.toLowerCase())).map(({v,i})=>`<div class="vocab"><div><b>${esc(v[0])}</b> · ${esc(v[1])}<br><small>${esc(v[2])}</small></div><div class="row">${button('▶','wordvoice:'+i)}${button(progress.saved.includes(wordId(v))?'★':'☆','wordstar:'+i,'ghost')}</div></div>`).join('')||'<p>No matching words.</p>'}
 function result(t){let e=$('result');if(e){e.textContent=t;e.classList.add('notice')}}function read(id){return $(id)?.value.trim()||''}function similarity(a,b){let norm=s=>s.toLowerCase().replace(/[^a-z0-9\s']/g,'').split(/\s+/).filter(Boolean);let x=norm(a),y=norm(b),d=Array.from({length:x.length+1},(_,i)=>[i]);for(let j=0;j<=y.length;j++)d[0][j]=j;for(let i=1;i<=x.length;i++)for(let j=1;j<=y.length;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(x[i-1]===y[j-1]?0:1));return Math.round(100*(1-d[x.length][y.length]/Math.max(x.length,y.length,1)))}
 async function review(id,kind,prompt,extra=''){let t=read(id);if(!t){result('Please type or speak an answer first.');return}if(busy)return;busy=true;let el=$('result');if(el){el.textContent='Checking…';el.classList.add('notice')}let out=feedback(t)+(extra?'\n\n'+extra:'');if(settings.mode==='online'&&apiKey){try{out=await ai(prompt+'\nLearner answer: '+t)}catch(e){out='AI unavailable; offline feedback used. ('+e.message+')\n\n'+out}}if(el?.isConnected)el.textContent=out;activity(kind);busy=false}
-function settingsFromForm(){settings.name=read('name');settings.level=$('level').value;settings.rate=Math.min(1.2,Math.max(.6,Number($('rate').value)||.9));settings.mode=$('mode').value;settings.model=read('model')||'gemini-3.1-flash-lite';apiKey=read('apikey');saveSettings()}
-async function act(a){let [cmd,arg]=a.split(':');if(cmd==='go'){page=arg;render();return}if(cmd==='mic'){mic(arg);return}if(cmd==='newchat'){if(busy)return;chat=[];turn=0;render()}if(cmd==='chatvoice'){let t=chat[+arg].text;speak(t.split('\n').filter(x=>x.includes('?')).at(-1)||t)}if(cmd==='send'){if(busy)return;let t=read('answer');if(!t)return;chat.push({role:'user',text:t});busy=true;render();let q=topics[topic][++turn%topics[topic].length],reply=feedback(t)+'\n\nNext question: '+q;if(settings.mode==='online'&&apiKey){try{reply=await ai('Conversation topic: '+topic+'\nRecent dialogue: '+chat.slice(-6).map(x=>x.role+': '+x.text).join('\n')+'\nProvide friendly corrections and ask one question.')}catch(e){reply='AI unavailable; offline coach used.\n'+reply}}chat.push({role:'coach',text:reply});activity('Tutor');busy=false;if(page==='Tutor')render()}
-let l=lessons[lessonIndex],q=interviews[category][iq];if(cmd==='lessonvoice')speak(l[3]);if(cmd==='lessoncheck')await review('lessonanswer','Lesson practice','Review this lesson: '+l[1]+'. Prompt: '+l[5]);if(cmd==='lessonsample')result(l[6]);if(cmd==='complete'){if(!progress.completed.includes(lessonIndex)){progress.completed.push(lessonIndex);activity('Lesson completed')}render()}if(cmd==='nextlesson'){lessonIndex=(lessonIndex+1)%lessons.length;render()}if(cmd==='interviewvoice')speak(q[0]);if(cmd==='interviewcheck')await review('interviewanswer','Interview','Review interview answer for: '+q[0]+'. Explain factual issues if any.','Content checklist (self-review): '+q[1]);if(cmd==='interviewsample')result('Model answer — adapt truthfully:\n'+q[2]);if(cmd==='nextinterview'){iq=(iq+1)%interviews[category].length;render()}if(cmd==='grammarcheck')await review('grammar','Grammar','Correct grammar and explain in Hindi.');if(cmd==='listenplay')speak(listen[listenIndex]);if(cmd==='listenreveal')result(listen[listenIndex]);if(cmd==='pronplay')speak(listen[voiceIndex]);if(cmd==='listencheck'||cmd==='proncheck'){let is=cmd==='listencheck',t=read(is?'listenanswer':'pronanswer'),s=listen[is?listenIndex:voiceIndex];if(!t){result('Please enter your answer first.');return}result('Word match: '+similarity(t,s)+'%\nExpected: '+s+'\nYour text: '+t+(is?'':'\nThis measures text similarity, not pronunciation quality.'));activity(is?'Listening':'Pronunciation practice')}if(cmd==='nextlisten'){listenIndex=(listenIndex+1)%listen.length;render()}if(cmd==='nextpron'){voiceIndex=(voiceIndex+1)%listen.length;render()}if(cmd==='wordvoice')speak(words[+arg][2]);if(cmd==='wordstar'){let i=+arg;progress.saved=progress.saved.includes(i)?progress.saved.filter(v=>v!==i):[...progress.saved,i];save();renderWords()}if(cmd==='savesettings'){settingsFromForm();result('Settings saved. API key remains in this page session only.')}if(cmd==='clearkey'){apiKey='';$('apikey').value='';result('API key cleared. Offline practice is available.')}if(cmd==='testai'){settingsFromForm();if(settings.mode!=='online'||!apiKey){result('Select Hybrid mode and enter your key first.');return}result('Testing…');try{result('Connection succeeded.\n'+await ai('Reply with a short English greeting.'))}catch(e){result('Connection failed: '+e.message+'\nOffline mode still works.')}}if(cmd==='export'){let b=new Blob([JSON.stringify(progress,null,2)],{type:'application/json'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download='english-progress.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}if(cmd==='reset'&&confirm('Delete local learning progress?')){progress=JSON.parse(JSON.stringify(initial));save();render()}if(cmd==='install'){if(installPrompt){await installPrompt.prompt();installPrompt=null;$('install').classList.add('hidden')}else alert('Use the browser menu to install this app when opened on HTTPS or localhost.')}}
-document.addEventListener('click',e=>{let b=e.target.closest('[data-act]');if(b)act(b.dataset.act).catch(err=>alert(err.message))});document.addEventListener('change',e=>{let id=e.target.id;if(id==='topic'){if(busy){e.target.value=topic;return}topic=e.target.value;chat=[];turn=0;render()}if(id==='category'){category=e.target.value;iq=0;render()}if(id==='lesson'){lessonIndex=+e.target.value;render()}});document.addEventListener('input',e=>{if(e.target.id==='wordsearch'){wordFilter=e.target.value;renderWords()}});$('theme').onclick=()=>{settings.dark=!settings.dark;saveSettings();document.body.classList.toggle('dark',settings.dark)};$('install').onclick=()=>act('install');window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('install').classList.remove('hidden')});if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(console.warn);render();
+function settingsFromForm(){settings.name=read('name');settings.level=$('level').value;settings.rate=Math.min(1.2,Math.max(.6,Number($('rate').value)||.9));settings.mode=$('mode').value;settings.model=read('model')||'gemini-3.1-flash-lite';apiKey=read('apikey');store.set('rememberedKey',$('rememberkey').checked?apiKey:'');saveSettings();syncDay()}
+async function act(a){let [cmd,arg]=a.split(':');if(cmd==='go'){syncDay();page=arg;render();refreshDaily();return}if(cmd==='dailyretry'){syncDay();render();refreshDaily(true);return}if(cmd==='wordsdaily'||cmd==='wordssaved'||cmd==='wordsbase'){starMode=cmd==='wordsdaily'?'daily':cmd==='wordssaved'?'saved':'base';render();return}if(cmd==='grammardrill'){$('grammar').value=pack.grammar[+arg][0];return}if(cmd==='grammarshow'){let g=pack.grammar[+arg];result(g[1]+'\n'+g[2]);return}if(cmd==='mic'){mic(arg);return}if(cmd==='newchat'){if(busy)return;chat=[];turn=0;render()}if(cmd==='chatvoice'){let t=chat[+arg].text;speak(t.split('\n').filter(x=>x.includes('?')).at(-1)||t)}if(cmd==='send'){if(busy)return;let t=read('answer');if(!t)return;chat.push({role:'user',text:t});busy=true;render();let q=topics[topic][++turn%topics[topic].length],reply=feedback(t)+'\n\nNext question: '+q;if(settings.mode==='online'&&apiKey){try{reply=await ai('Conversation topic: '+topic+'\nRecent dialogue: '+chat.slice(-6).map(x=>x.role+': '+x.text).join('\n')+'\nProvide friendly corrections and ask one question.')}catch(e){reply='AI unavailable; offline coach used.\n'+reply}}chat.push({role:'coach',text:reply});activity('Tutor');busy=false;if(page==='Tutor')render()}
+let l=lessons[lessonIndex],q=interviews[category][iq];if(cmd==='lessonvoice')speak(l[3]);if(cmd==='lessoncheck')await review('lessonanswer','Lesson practice','Review this lesson: '+l[1]+'. Prompt: '+l[5]);if(cmd==='lessonsample')result(l[6]);if(cmd==='complete'){if(!progress.completed.includes(lessonId(lessonIndex))){progress.completed.push(lessonId(lessonIndex));activity('Lesson completed')}render()}if(cmd==='nextlesson'){lessonIndex=(lessonIndex+1)%lessons.length;render()}if(cmd==='interviewvoice')speak(q[0]);if(cmd==='interviewcheck')await review('interviewanswer','Interview','Review interview answer for: '+q[0]+'. Explain factual issues if any.','Content checklist (self-review): '+q[1]);if(cmd==='interviewsample')result('Model answer — adapt truthfully:\n'+q[2]);if(cmd==='nextinterview'){iq=(iq+1)%interviews[category].length;render()}if(cmd==='grammarcheck')await review('grammar','Grammar','Correct grammar and explain in Hindi.');if(cmd==='listenplay')speak(listen[listenIndex]);if(cmd==='listenreveal')result(listen[listenIndex]);if(cmd==='pronplay')speak(listen[voiceIndex]);if(cmd==='listencheck'||cmd==='proncheck'){let is=cmd==='listencheck',t=read(is?'listenanswer':'pronanswer'),s=listen[is?listenIndex:voiceIndex];if(!t){result('Please enter your answer first.');return}result('Word match: '+similarity(t,s)+'%\nExpected: '+s+'\nYour text: '+t+(is?'':'\nThis measures text similarity, not pronunciation quality.'));activity(is?'Listening':'Pronunciation practice')}if(cmd==='nextlisten'){listenIndex=(listenIndex+1)%listen.length;render()}if(cmd==='nextpron'){voiceIndex=(voiceIndex+1)%listen.length;render()}if(cmd==='wordvoice'){let w=visibleWords()[+arg];if(w)speak(w[0]+'. '+w[2])}if(cmd==='wordstar'){let w=visibleWords()[+arg];if(!w)return;let id=wordId(w),data=store.get('savedWordData',{});if(progress.saved.includes(id)){progress.saved=progress.saved.filter(v=>v!==id);delete data[id]}else{progress.saved.push(id);data[id]=w}store.set('savedWordData',data);save();renderWords()}if(cmd==='savesettings'){settingsFromForm();result('Settings saved. '+($('rememberkey').checked?'Key remembered on this device.':'Key remains in this session only.'));refreshDaily(true)}if(cmd==='clearkey'){apiKey='';store.set('rememberedKey','');$('apikey').value='';$('rememberkey').checked=false;result('API key cleared. Offline practice is available.')}if(cmd==='testai'){settingsFromForm();if(settings.mode!=='online'||!apiKey){result('Select Hybrid mode and enter your key first.');return}result('Testing…');try{result('Connection succeeded.\n'+await ai('Reply with a short English greeting.'))}catch(e){result('Connection failed: '+e.message+'\nOffline mode still works.')}}if(cmd==='export'){let b=new Blob([JSON.stringify(progress,null,2)],{type:'application/json'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download='english-progress.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}if(cmd==='reset'&&confirm('Delete local learning progress?')){progress=JSON.parse(JSON.stringify(initial));save();render()}if(cmd==='install'){if(installPrompt){await installPrompt.prompt();installPrompt=null;$('install').classList.add('hidden')}else alert('Use the browser menu to install this app when opened on HTTPS or localhost.')}}
+document.addEventListener('click',e=>{let b=e.target.closest('[data-act]');if(b)act(b.dataset.act).catch(err=>alert(err.message))});document.addEventListener('change',e=>{let id=e.target.id;if(id==='topic'){if(busy){e.target.value=topic;return}topic=e.target.value;chat=[];turn=0;render()}if(id==='category'){category=e.target.value;iq=base.interviews[category].length;render()}if(id==='lesson'){lessonIndex=+e.target.value;render()}});document.addEventListener('input',e=>{if(e.target.id==='wordsearch'){wordFilter=e.target.value;renderWords()}});$('theme').onclick=()=>{settings.dark=!settings.dark;saveSettings();document.body.classList.toggle('dark',settings.dark)};$('install').onclick=()=>act('install');window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('install').classList.remove('hidden')});if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(console.warn);syncDay();render();refreshDaily();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&page==='Home'&&packKey!==keyFor()){syncDay();render();refreshDaily()}});setInterval(()=>{if(page==='Home'&&!document.hidden&&packKey!==keyFor()){syncDay();render();refreshDaily()}},60000);
 </script></body></html>
