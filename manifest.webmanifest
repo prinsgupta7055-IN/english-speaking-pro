@@ -2,12 +2,12 @@
   "id": "./",
   "name": "English Speaking Pro",
   "short_name": "English Pro",
-  "description": "Personal bilingual English and IT interview coach",
+  "description": "Colorful English speaking studio with daily vocabulary, AI voice teacher and IT interview practice",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f6f8fd",
-  "theme_color": "#101a30",
+  "background_color": "#f8f7ff",
+  "theme_color": "#181936",
   "icons": [
     {
       "src": "icon-192.png",
