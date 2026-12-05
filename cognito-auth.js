@@ -147,7 +147,7 @@
       } catch(e) {status('Session expired: '+e.message);}
       sessionStorage.removeItem(sessKey);
     }
-    status('Choose Google or Email to sign in securely.');
+    status('');
   }
   init().catch(e=>status('Sign-in could not start: '+e.message));
 })();
